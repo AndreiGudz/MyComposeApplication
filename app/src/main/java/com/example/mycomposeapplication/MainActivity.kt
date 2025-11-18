@@ -1,10 +1,13 @@
 package com.example.mycomposeapplication
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -34,11 +37,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.mycomposeapplication.ui.theme.MyComposeApplicationTheme
 import kotlin.math.roundToInt
@@ -111,7 +116,7 @@ fun MyContent() {
 
         MySpacer()
         TransformableBox("Изменяемый элемент") { scale, offset, rotation ->
-            cardText = "Изменяемый элемент изменился в $scale раз, сдвинулся на $offset и повернулся на $rotation"
+            cardText = "Изменяемый элемент масшатбировался в $scale раз, сдвинулся на $offset и повернулся на $rotation"
         }
     }
 }
@@ -153,7 +158,7 @@ fun LongPressButton(buttonText: String, onLongPress: () -> Unit) {
             .background(ButtonDefaults.buttonColors().containerColor, ButtonDefaults.shape)
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onLongPress = { onLongPress }
+                    onLongPress = { onLongPress() }
                 )
             }
 
@@ -177,7 +182,8 @@ fun DraggableBox(text: String, onDrag: (Float, Float) -> Unit) {
             .background(ButtonDefaults.buttonColors().containerColor, ButtonDefaults.shape)
             .pointerInput(Unit) {
                 detectDragGestures(
-                    onDrag = { _, distance ->
+                    onDrag = { change, distance ->
+                        change.consume()
                         xOffset += distance.x
                         yOffset += distance.y
                         onDrag(xOffset, yOffset)
@@ -201,35 +207,47 @@ fun DraggableBox(text: String, onDrag: (Float, Float) -> Unit) {
 @Composable
 fun TransformableBox(text: String, onScale: (Float, Offset, Float) -> Unit) {
     var boxScale by remember { mutableFloatStateOf(1f) }
-    var boxOffset by remember { mutableStateOf(Offset(0f, 0f)) }
+    var boxOffset by remember { mutableStateOf(Offset.Zero) }
     var boxRotation by remember { mutableFloatStateOf(0f) }
     val transformableState = rememberTransformableState { scale, offset, rotation ->
-        boxScale *= scale
+        boxScale = (boxScale * scale).coerceAtLeast(0.2f)
         boxOffset += offset
         boxRotation += rotation
-        onScale(scale, offset, rotation)
+        onScale(boxScale, boxOffset, boxRotation)
     }
 
     Box(
         modifier = Modifier
             .graphicsLayer(
                 scaleX = boxScale,
-                scaleY = boxScale,
-                rotationX = boxRotation
+                scaleY = boxScale
             )
+            .rotate(boxRotation)
             .offset { IntOffset(boxOffset.x.roundToInt(), boxOffset.y.roundToInt()) }
             .transformable(transformableState)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        boxScale = 1f
+                        boxOffset = Offset.Zero
+                        boxRotation = 0f
+                        onScale(boxScale, boxOffset, boxRotation)
+                    }
+                )
+            }
             .background(ButtonDefaults.buttonColors().containerColor, ButtonDefaults.shape)
 
     ) {
         Text(
             text = text,
             color = ButtonDefaults.buttonColors().contentColor,
-            modifier = Modifier.padding(ButtonDefaults.ContentPadding)
+            modifier = Modifier
+                .padding(ButtonDefaults.ContentPadding)
+                .align(Alignment.Center)
+                .transformable(transformableState)
         )
     }
 }
-
 
 @Preview(showBackground = true)
 @Composable

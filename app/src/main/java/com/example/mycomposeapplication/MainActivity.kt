@@ -5,6 +5,10 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -84,7 +88,10 @@ fun MyContent() {
             .verticalScroll(scrollState)
     ) {
         Card(
-            modifier = Modifier.padding(8.dp).fillMaxWidth(),
+            modifier = Modifier
+                .animateContentSize()
+                .padding(8.dp)
+                .fillMaxWidth(),
         ) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(8.dp),
@@ -173,28 +180,31 @@ fun LongPressButton(buttonText: String, onLongPress: () -> Unit) {
 
 @Composable
 fun DraggableBox(text: String, onDrag: (Float, Float) -> Unit) {
-    var xOffset by remember { mutableFloatStateOf(0f) }
-    var yOffset by remember { mutableFloatStateOf(0f) }
+    var boxOffset by remember { mutableStateOf(Offset.Zero) }
+    val animatedOffset by animateOffsetAsState(
+        targetValue = boxOffset,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        )
+    )
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(xOffset.roundToInt(), yOffset.roundToInt()) }
+            .offset { IntOffset(animatedOffset.x.roundToInt(), animatedOffset.y.roundToInt()) }
             .background(ButtonDefaults.buttonColors().containerColor, ButtonDefaults.shape)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDrag = { change, distance ->
                         change.consume()
-                        xOffset += distance.x
-                        yOffset += distance.y
-                        onDrag(xOffset, yOffset)
+                        boxOffset += distance
+                        onDrag(boxOffset.x, boxOffset.y)
                     },
                     onDragEnd = {
-                        xOffset = 0f
-                        yOffset = 0f
+                        boxOffset = Offset.Zero
                     }
                 )
             }
-
     ) {
         Text(
             text = text,
@@ -244,7 +254,6 @@ fun TransformableBox(text: String, onScale: (Float, Offset, Float) -> Unit) {
             modifier = Modifier
                 .padding(ButtonDefaults.ContentPadding)
                 .align(Alignment.Center)
-                .transformable(transformableState)
         )
     }
 }

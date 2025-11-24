@@ -14,7 +14,29 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+object ForegroundServiceManager {
+    private val _counterFlow = MutableStateFlow(0)
+    val counterFlow = _counterFlow.asStateFlow()
+
+    private var _isRunning = MutableStateFlow(false)
+    val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
+
+    fun updateValue(count: Int) {
+        _counterFlow.value = count
+    }
+
+    fun setRunning(running: Boolean) {
+        _isRunning.value = running
+        if (!isRunning.value) {
+            _counterFlow.value = 0
+        }
+    }
+}
 
 class ForegroundService : Service() {
 
@@ -35,6 +57,7 @@ class ForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "onCreate() - создание сервиса")
+        ForegroundServiceManager.setRunning(true)
         createNotificationChannel()
     }
 
@@ -58,12 +81,13 @@ class ForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        return START_STICKY // Измените обратно на START_STICKY для надежности
+        return START_STICKY
     }
 
     override fun onDestroy() {
         Log.i(TAG, "onDestroy() - уничтожение сервиса")
         serviceJob?.cancel()
+        ForegroundServiceManager.setRunning(false)
         super.onDestroy()
     }
 
@@ -150,10 +174,7 @@ class ForegroundService : Service() {
 
                     // Отправляем broadcast с обновленными данными
                     try {
-                        val broadcastIntent = Intent(FOREGROUND_UPDATE_BROADCAST).apply {
-                            putExtra("counter", counter)
-                        }
-                        sendBroadcast(broadcastIntent)
+                        ForegroundServiceManager.updateValue(counter)
                         Log.v(TAG, "Broadcast отправлен: $counter")
                     } catch (e: Exception) {
                         Log.e(TAG, "Ошибка при отправке broadcast", e)

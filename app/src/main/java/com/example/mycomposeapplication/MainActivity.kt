@@ -31,8 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,59 +47,7 @@ import com.example.mycomposeapplication.ui.theme.MyComposeApplicationTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-val FOREGROUND_UPDATE_BROADCAST = "android.intent.action.FOREGROUND_SERVICE_UPDATE"
-val BACKGROUND_UPDATE_BROADCAST = "android.intent.action.BACKGROUND_SERVICE_UPDATE"
-
 class MainActivity : ComponentActivity() {
-
-    private var foregroundCounter by mutableIntStateOf(0)
-    private var backgroundCounter by mutableIntStateOf(0)
-
-    private val foregroundReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            val counterValue = intent?.getIntExtra("counter", 0) ?: 0
-            Log.d("ReceiverInMainActivity", "Received counter: $counterValue")
-            foregroundCounter = counterValue
-        }
-    }
-
-    private val backgroundReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            val counterValue = intent?.getIntExtra("background_counter", 0) ?: 0
-            Log.d("ReceiverInMainActivity", "Received background counter: $counterValue")
-            backgroundCounter = counterValue
-        }
-    }
-
-    private fun registerReceivers() {
-        try {
-            val foregroundFilter = IntentFilter(FOREGROUND_UPDATE_BROADCAST)
-            val backgroundFilter = IntentFilter(BACKGROUND_UPDATE_BROADCAST)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(foregroundReceiver, foregroundFilter, RECEIVER_NOT_EXPORTED)
-                registerReceiver(backgroundReceiver, backgroundFilter, RECEIVER_NOT_EXPORTED)
-            } else {
-                registerReceiver(foregroundReceiver, foregroundFilter, RECEIVER_NOT_EXPORTED)
-                registerReceiver(backgroundReceiver, backgroundFilter, RECEIVER_NOT_EXPORTED)
-            }
-
-            Log.d("MainActivity", "Receivers registered successfully")
-        } catch (e: Exception) {
-            Log.e("MainActivity", "Error registering receivers", e)
-        }
-    }
-
-    private fun unregisterReceivers() {
-        try {
-            unregisterReceiver(foregroundReceiver)
-            unregisterReceiver(backgroundReceiver)
-            Log.d("MainActivity", "Receivers unregistered successfully")
-        } catch (e: Exception) {
-            Log.e("MainActivity", "Error unregistering receivers", e)
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -117,8 +68,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             MyComposeApplicationTheme {
                 ServiceAppContent(
-                    foregroundCounter = foregroundCounter,
-                    backgroundCounter = backgroundCounter,
                     onStartForegroundService = {
                         startForegroundService()
                         Log.d("MyContent", "startForegroundService")
@@ -137,28 +86,6 @@ class MainActivity : ComponentActivity() {
                     }
                 )
             }
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        registerReceivers()
-        Log.d("MainActivity", "onResume - receivers registered")
-    }
-
-    override fun onPause() {
-        super.onPause()
-        unregisterReceivers()
-        Log.d("MainActivity", "onPause - receivers unregistered")
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        // Дополнительная очистка на всякий случай
-        try {
-            unregisterReceivers()
-        } catch (e: Exception) {
-            // Игнорируем ошибки при повторной отмене регистрации
         }
     }
 
@@ -189,15 +116,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ServiceAppContent(
-    foregroundCounter: Int,
-    backgroundCounter: Int,
     onStartForegroundService: () -> Unit,
     onStopForegroundService: () -> Unit,
     onStartBackgroundService: () -> Unit,
     onStopBackgroundService: () -> Unit
 ) {
-    val context = LocalContext.current
-
+    val foregroundCounter by ForegroundServiceManager.counterFlow.collectAsState(0)
+    val backgroundCounter by BackgroundServiceManager.counterFlow.collectAsState(0)
     // Логирование для отладки
     LaunchedEffect(foregroundCounter, backgroundCounter) {
         Log.d("ServiceAppContent", "UI UPDATE - foreground: $foregroundCounter, background: $backgroundCounter")
@@ -265,6 +190,8 @@ private fun BackgroundServiceCard(
     onStartBackgroundService: () -> Unit,
     onStopBackgroundService: () -> Unit
 ) {
+    val serviceStart by BackgroundServiceManager.isRunning.collectAsState(false)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
@@ -296,13 +223,17 @@ private fun BackgroundServiceCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                Button(onClick = onStartBackgroundService) {
+                Button(
+                    onClick = onStartBackgroundService,
+                    enabled = !serviceStart
+                ) {
                     Text("Запустить")
                 }
 
                 Button(
                     onClick = onStopBackgroundService,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    enabled = serviceStart
                 ) {
                     Text("Остановить")
                 }
@@ -317,6 +248,8 @@ private fun ForegroundServiceCard(
     onStartForegroundService: () -> Unit,
     onStopForegroundService: () -> Unit
 ) {
+    val serviceStart by ForegroundServiceManager.isRunning.collectAsState(false)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -348,13 +281,17 @@ private fun ForegroundServiceCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                Button(onClick = onStartForegroundService) {
+                Button(
+                    onClick = onStartForegroundService,
+                    enabled = !serviceStart
+                ) {
                     Text("Запустить")
                 }
 
                 Button(
                     onClick = onStopForegroundService,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    enabled = serviceStart
                 ) {
                     Text("Остановить")
                 }

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.mycomposeapplication.ui.theme.MyComposeApplicationTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -57,18 +59,17 @@ class MainActivity : ComponentActivity() {
             Log.d("permissionGranted", "POST_NOTIFICATIONS permission granted: $permissionGranted")
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-
         enableEdgeToEdge()
         setContent {
             MyComposeApplicationTheme {
                 ServiceAppContent(
                     onStartForegroundService = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                                != PackageManager.PERMISSION_GRANTED) {
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
                         startForegroundService()
                         Log.d("MyContent", "startForegroundService")
                     },
@@ -91,11 +92,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startForegroundService() {
         val intent = Intent(this, ForegroundService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
+        startForegroundService(intent)
     }
 
     private fun stopForegroundService() {
@@ -123,12 +120,10 @@ fun ServiceAppContent(
 ) {
     val foregroundCounter by ForegroundServiceManager.counterFlow.collectAsState(0)
     val backgroundCounter by BackgroundServiceManager.counterFlow.collectAsState(0)
-    // Логирование для отладки
     LaunchedEffect(foregroundCounter, backgroundCounter) {
         Log.d("ServiceAppContent", "UI UPDATE - foreground: $foregroundCounter, background: $backgroundCounter")
     }
 
-    // Ваш существующий composable код остается без изменений
     MyContent(
         foregroundCounter = foregroundCounter,
         backgroundCounter = backgroundCounter,
@@ -152,7 +147,7 @@ fun MyContent(
     val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         coroutineScope.launch {
-            while (true) {
+            while (isActive) {
                 delay(5000)
                 Log.d("MyContent", "foregroundCounter: $foregroundCounter, backgroundCounter: $backgroundCounter")
             }

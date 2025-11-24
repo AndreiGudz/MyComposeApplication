@@ -31,8 +31,8 @@ object BackgroundServiceManager {
         }
     }
 }
-class BackgroundService : Service() {
 
+class BackgroundService : Service() {
     private val TAG = "BackgroundService"
     private var serviceJob: Job? = null
     private var backgroundCounter = 0
@@ -61,7 +61,7 @@ class BackgroundService : Service() {
     private fun startBackgroundWork() {
         serviceJob = CoroutineScope(Dispatchers.IO).launch {
             while (true) {
-                delay(5000) // Работаем каждые 5 секунд
+                delay(5000)
                 backgroundCounter++
                 Log.d(TAG, "Background сервис работает: $backgroundCounter")
                 BackgroundServiceManager.updateValue(backgroundCounter)

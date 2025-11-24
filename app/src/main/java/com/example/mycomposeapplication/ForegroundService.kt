@@ -67,11 +67,7 @@ class ForegroundService : Service() {
         try {
             val notification = createNotification("Сервис запущен", "Счетчик: 0")
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIFICATION_ID, notification)
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
+            startForeground(NOTIFICATION_ID, notification)
 
             Log.i(TAG, "Сервис успешно запущен в foreground режиме")
             startBackgroundWork()
@@ -92,28 +88,25 @@ class ForegroundService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "Foreground Service Channel",
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "Канал для foreground сервиса"
-                }
-
-                val manager = getSystemService(NotificationManager::class.java)
-                manager.createNotificationChannel(channel)
-                Log.i(TAG, "Канал уведомлений успешно создан")
-            } catch (e: Exception) {
-                Log.e(TAG, "Ошибка при создании канала уведомлений", e)
+        try {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Foreground Service Channel",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Канал для foreground сервиса"
             }
+
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+            Log.i(TAG, "Канал уведомлений успешно создан")
+        } catch (e: Exception) {
+            Log.e(TAG, "Ошибка при создании канала уведомлений", e)
         }
     }
 
     private fun createNotification(title: String, content: String): Notification {
         return try {
-            // Создаем Intent для остановки сервиса
             val stopIntent = Intent(this, StopServiceReceiver::class.java).apply {
                 action = StopServiceReceiver.STOP_FOREGROUND_ACTION
             }
@@ -125,11 +118,17 @@ class ForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             )
 
+            val activityIntent = Intent(this, MainActivity::class.java)
+
+            val activityPendingIntent = PendingIntent.getActivity(this, 0, activityIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
             NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(content)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setContentIntent(activityPendingIntent)
                 .addAction(
                     android.R.drawable.ic_media_pause,
                     "Остановить",
@@ -141,8 +140,8 @@ class ForegroundService : Service() {
             // Базовое уведомление в случае ошибки
             NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle("Foreground Service")
-                .setContentText(content)
-                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentText("$content - Error")
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .build()
         }
     }
@@ -150,7 +149,7 @@ class ForegroundService : Service() {
     private fun startBackgroundWork() {
         Log.i(TAG, "Запуск фоновой работы")
 
-        serviceJob = CoroutineScope(Dispatchers.Default).launch { // Используем Default вместо Main
+        serviceJob = CoroutineScope(Dispatchers.Default).launch {
             Log.d(TAG, "Корутина запущена")
 
             try {
@@ -172,17 +171,7 @@ class ForegroundService : Service() {
                         Log.e(TAG, "Ошибка при обновлении уведомления", e)
                     }
 
-                    // Отправляем broadcast с обновленными данными
-                    try {
-                        ForegroundServiceManager.updateValue(counter)
-                        Log.v(TAG, "Broadcast отправлен: $counter")
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Ошибка при отправке broadcast", e)
-                    }
-
-                    if (counter % 10 == 0) {
-                        Log.i(TAG, "Сервис работает уже $counter секунд")
-                    }
+                    ForegroundServiceManager.updateValue(counter)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Исключение в корутине сервиса", e)

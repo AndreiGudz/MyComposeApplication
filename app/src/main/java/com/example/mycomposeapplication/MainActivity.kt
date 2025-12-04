@@ -180,7 +180,7 @@ fun MyContent(
 }
 
 @Composable
-private fun BackgroundServiceCard(
+fun BackgroundServiceCard(
     backgroundCounter: Int,
     onStartBackgroundService: () -> Unit,
     onStopBackgroundService: () -> Unit
@@ -238,7 +238,7 @@ private fun BackgroundServiceCard(
 }
 
 @Composable
-private fun ForegroundServiceCard(
+fun ForegroundServiceCard(
     foregroundCounter: Int,
     onStartForegroundService: () -> Unit,
     onStopForegroundService: () -> Unit

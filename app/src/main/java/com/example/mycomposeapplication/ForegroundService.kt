@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 object ForegroundServiceManager {
@@ -153,7 +154,7 @@ class ForegroundService : Service() {
             Log.d(TAG, "Корутина запущена")
 
             try {
-                while (true) {
+                while (isActive) {
                     delay(1000)
                     counter++
 

@@ -1,49 +1,138 @@
 package com.example.mycomposeapplication
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.example.mycomposeapplication.ui.theme.MyComposeApplicationTheme
-
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 
 class MainActivity : ComponentActivity() {
-
-
+    private lateinit var receiver: BroadcastReceiver
+    private val results = mutableStateListOf<String>() // Используем Long
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MyContent() }
-    }
-}
 
-@Composable
-fun MyContent() {
-    MyComposeApplicationTheme {
-        Scaffold( modifier = Modifier.fillMaxSize() ) { innerPadding ->
-            Box(modifier = Modifier.padding(innerPadding)) {
-                
+        // Регистрируем receiver ПЕРЕД setContent
+        receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    "${packageName}.RESULT" -> {
+                        val result = intent.getStringExtra("RESULT_STRING") ?: "-1"
+                        // Добавляем на главном потоке
+                        lifecycleScope.launch(Dispatchers.Main) {
+                            results.add(result)
+                        }
+                    }
+                    "${packageName}.ERROR" -> {
+                        val error = intent.getStringExtra("ERROR") ?: "Ошибка"
+                        lifecycleScope.launch(Dispatchers.Main) {
+                            results.add(error) // -1 как маркер ошибки
+                        }
+                    }
+                }
+            }
+        }
 
+        val filter = IntentFilter().apply {
+            addAction("${packageName}.RESULT")
+            addAction("${packageName}.ERROR")
+        }
+        registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED)
 
+        // Запускаем сервис при создании активности
+        startService(Intent(this, FibonacciService::class.java))
+
+        setContent {
+            MyComposeApplicationTheme {
+                MyContent(results)
             }
         }
     }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        unregisterReceiver(receiver)
+        // Останавливаем сервис при уничтожении активности
+        stopService(Intent(this, FibonacciService::class.java))
+    }
 }
 
-
-@Preview(showBackground = true)
 @Composable
-fun Preview() {
-    MyContent()
+fun MyContent(results: SnapshotStateList<String>) {
+    val context = LocalContext.current
+    Scaffold(
+        modifier = Modifier.fillMaxSize()
+    ) { innerPadding ->
+        Box(modifier = Modifier.padding(innerPadding)) {
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            val intent = Intent().apply {
+                                action = "${context.packageName}.START"
+                                setPackage(context.packageName)
+                            }
+                            context.sendBroadcast(intent)
+                        }
+                    ) {
+                        Text("START")
+                    }
+
+                    Button(
+                        onClick = {
+                            val intent = Intent().apply {
+                                action = "${context.packageName}.STOP"
+                                setPackage(context.packageName)
+                            }
+                            context.sendBroadcast(intent)
+                        }
+                    ) {
+                        Text("STOP")
+                    }
+                }
+
+                Spacer(Modifier.padding(8.dp))
+
+                Text("Результаты вычисления Фибоначчи:")
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(results) { result ->
+                        Card(
+                            modifier = Modifier.padding(4.dp)
+                        ) {
+                            if (result == "-1") {
+                                Text("Ошибка вычисления", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(4.dp))
+                            } else {
+                                Text("F(${results.indexOf(result) + 1}) = $result", modifier = Modifier.padding(4.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

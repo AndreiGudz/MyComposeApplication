@@ -5,12 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -30,21 +32,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Регистрируем receiver ПЕРЕД setContent
         receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
                     "${packageName}.RESULT" -> {
                         val result = intent.getStringExtra("RESULT_STRING") ?: "-1"
-                        // Добавляем на главном потоке
                         lifecycleScope.launch(Dispatchers.Main) {
                             results.add(result)
                         }
                     }
                     "${packageName}.ERROR" -> {
                         val error = intent.getStringExtra("ERROR") ?: "Ошибка"
-                        lifecycleScope.launch(Dispatchers.Main) {
-                            results.add(error) // -1 как маркер ошибки
+                        if (error == "stop")
+                        {
+                            Toast.makeText(context, "Вычисление остановлено", Toast.LENGTH_SHORT).show()
+                        } else {
+                            lifecycleScope.launch(Dispatchers.Main) {
+                                results.add(error) // -1 как маркер ошибки
+                            }
                         }
                     }
                 }
@@ -56,8 +61,6 @@ class MainActivity : ComponentActivity() {
             addAction("${packageName}.ERROR")
         }
         registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED)
-
-        // Запускаем сервис при создании активности
         startService(Intent(this, FibonacciService::class.java))
 
         setContent {
@@ -70,7 +73,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         unregisterReceiver(receiver)
-        // Останавливаем сервис при уничтожении активности
         stopService(Intent(this, FibonacciService::class.java))
     }
 }
@@ -117,20 +119,29 @@ fun MyContent(results: SnapshotStateList<String>) {
 
                 Text("Результаты вычисления Фибоначчи:")
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(results) { result ->
-                        Card(
-                            modifier = Modifier.padding(4.dp)
-                        ) {
-                            if (result == "-1") {
-                                Text("Ошибка вычисления", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(4.dp))
-                            } else {
-                                Text("F(${results.indexOf(result) + 1}) = $result", modifier = Modifier.padding(4.dp))
-                            }
-                        }
-                    }
+                FibResultColumn(results)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FibResultColumn(results: SnapshotStateList<String>) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        itemsIndexed(results) { index, result ->
+            Card(
+                modifier = Modifier.padding(4.dp)
+            ) {
+                if (result == "-1") {
+                    Text(
+                        "Ошибка вычисления",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(4.dp)
+                    )
+                } else {
+                    Text("F(${index + 1}) = $result", modifier = Modifier.padding(4.dp))
                 }
             }
         }

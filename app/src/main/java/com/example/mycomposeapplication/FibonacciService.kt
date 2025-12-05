@@ -12,7 +12,6 @@ import java.math.BigInteger
 class FibonacciService : Service() {
     private var calculationJob: Job? = null
     private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-    private var currentN = 0
     private var isCalculating = false
 
     private val receiver = object : BroadcastReceiver() {
@@ -20,6 +19,7 @@ class FibonacciService : Service() {
             when (intent?.action) {
                 "${packageName}.STOP" -> {
                     stopCalculation()
+                    sendError("stop")
                 }
                 "${packageName}.START" -> {
                     startCalculation()
@@ -40,25 +40,22 @@ class FibonacciService : Service() {
                 var a = BigInteger.ZERO  // F(0)
                 var b = BigInteger.ONE   // F(1)
 
-                sendResult(0, BigInteger.ZERO)
-                for (n in 1..100000) {
-                    currentN = n
-
-                    // Вычисляем F(n) = F(n-1) + F(n-2)
+                sendResult(a)
+                sendResult(b)
+                for (n in 2..100000) {
+                    // F(n) = F(n-1) + F(n-2)
                     val sum = a.add(b)
-                    sendResult(n, sum)
+                    sendResult(sum)
+                    delay(100)
 
-                    // Обновляем значения для следующей итерации
                     a = b
                     b = sum
 
                     // Делаем паузу каждые 10000 итераций, чтобы не блокировать систему
                     if (n % 10000 == 0) {
-                        delay(1) // 1 миллисекунда
-                        yield()  // Даем возможность другим корутинам работать
+                        delay(1)
                     }
 
-                    // Проверяем, не отменена ли корутина
                     if (!isActive) {
                         break
                     }
@@ -79,10 +76,9 @@ class FibonacciService : Service() {
         isCalculating = false
     }
 
-    private fun sendResult(n: Int, result: BigInteger) {
+    private fun sendResult(result: BigInteger) {
         val intent = Intent().apply {
             action = "${packageName}.RESULT"
-            // BigInteger слишком большой для putExtra, используем строку
             putExtra("RESULT_STRING", result.toString())
             setPackage(packageName)
         }

@@ -42,7 +42,7 @@ class FibonacciService : Service() {
 
                 sendResult(a)
                 sendResult(b)
-                for (n in 2..100000) {
+                (2..100000).forEach {
                     // F(n) = F(n-1) + F(n-2)
                     val sum = a.add(b)
                     sendResult(sum)
@@ -52,12 +52,12 @@ class FibonacciService : Service() {
                     b = sum
 
                     // Делаем паузу каждые 10000 итераций, чтобы не блокировать систему
-                    if (n % 10000 == 0) {
+                    if (it % 10000 == 0) {
                         delay(1)
                     }
 
                     if (!isActive) {
-                        break
+                        return@forEach
                     }
                 }
 

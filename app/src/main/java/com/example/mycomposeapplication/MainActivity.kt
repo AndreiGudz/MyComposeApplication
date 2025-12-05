@@ -23,6 +23,7 @@ import com.example.mycomposeapplication.ui.theme.MyComposeApplicationTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private lateinit var receiver: BroadcastReceiver
@@ -36,7 +37,7 @@ class MainActivity : ComponentActivity() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
                     "${packageName}.RESULT" -> {
-                        val result = intent.getStringExtra("RESULT_STRING") ?: "-1"
+                        val result = intent.getStringExtra("RESULT_STRING") ?: "-1" // -1 как маркер ошибки
                         lifecycleScope.launch(Dispatchers.Main) {
                             results.add(result)
                         }
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MyContent(results: SnapshotStateList<String>) {
+    var calculationStart by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Scaffold(
         modifier = Modifier.fillMaxSize()
@@ -92,24 +94,29 @@ fun MyContent(results: SnapshotStateList<String>) {
                 ) {
                     Button(
                         onClick = {
+                            calculationStart = true
+                            results.clear()
                             val intent = Intent().apply {
                                 action = "${context.packageName}.START"
                                 setPackage(context.packageName)
                             }
                             context.sendBroadcast(intent)
-                        }
+                        },
+                        enabled = !calculationStart
                     ) {
                         Text("START")
                     }
 
                     Button(
                         onClick = {
+                            calculationStart = false
                             val intent = Intent().apply {
                                 action = "${context.packageName}.STOP"
                                 setPackage(context.packageName)
                             }
                             context.sendBroadcast(intent)
-                        }
+                        },
+                        enabled = calculationStart
                     ) {
                         Text("STOP")
                     }
